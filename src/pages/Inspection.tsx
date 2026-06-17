@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTireStore } from '../store/tireStore';
 import { StatusBadge } from '../components/StatusBadge';
 import { ProcessStepper } from '../components/ProcessStepper';
@@ -16,7 +17,9 @@ import {
 import type { Tire, InspectionRecord, TireGrade } from '../types';
 
 export default function Inspection() {
-  const { tires, updateInspection } = useTireStore();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { tires, updateInspection, getTireById } = useTireStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTire, setSelectedTire] = useState<Tire | null>(null);
   const [showInspectForm, setShowInspectForm] = useState(false);
@@ -29,8 +32,12 @@ export default function Inspection() {
     inspector: '李明华',
   });
 
-  const pendingTires = tires.filter((t) => t.status === 'PURCHASED' || t.status === 'INSPECTED');
-  const completedTires = tires.filter((t) => t.inspectionRecord);
+  const pendingTires = tires.filter(
+    (t) => t.status === 'PURCHASED' || t.status === 'INSPECTION_FAILED'
+  );
+  const completedTires = tires.filter(
+    (t) => t.inspectionRecord && t.status !== 'PURCHASED' && t.status !== 'INSPECTION_FAILED'
+  );
 
   const displayTires = activeTab === 'pending' ? pendingTires : completedTires;
 
@@ -39,6 +46,18 @@ export default function Inspection() {
       tire.tireNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
       tire.brand.toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const tireId = params.get('tireId');
+    if (tireId) {
+      const tire = getTireById(tireId);
+      if (tire) {
+        handleInspect(tire);
+        navigate('/inspection', { replace: true });
+      }
+    }
+  }, [location.search]);
 
   const handleInspect = (tire: Tire) => {
     setSelectedTire(tire);
@@ -82,9 +101,12 @@ export default function Inspection() {
     setSelectedTire(null);
   };
 
+  const pendingCount = pendingTires.length;
+  const passCount = completedTires.filter((t) => t.inspectionRecord?.result === 'PASS').length;
+  const failCount = completedTires.filter((t) => t.inspectionRecord?.result === 'FAIL').length;
+
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div>
         <h1 className="text-xl font-bold text-white">检测分级</h1>
         <p className="text-sm text-industrial-400 mt-1">
@@ -92,7 +114,6 @@ export default function Inspection() {
         </p>
       </div>
 
-      {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-industrial-700 rounded-lg p-4 border border-industrial-600">
           <div className="flex items-center gap-3">
@@ -100,7 +121,7 @@ export default function Inspection() {
               <Zap size={20} className="text-accent-yellow" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-white">{pendingTires.filter(t => t.status === 'PURCHASED').length}</p>
+              <p className="text-2xl font-bold text-white">{pendingCount}</p>
               <p className="text-xs text-industrial-400">待检测</p>
             </div>
           </div>
@@ -111,9 +132,7 @@ export default function Inspection() {
               <Check size={20} className="text-accent-green" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-white">
-                {completedTires.filter((t) => t.inspectionRecord?.result === 'PASS').length}
-              </p>
+              <p className="text-2xl font-bold text-white">{passCount}</p>
               <p className="text-xs text-industrial-400">检测合格</p>
             </div>
           </div>
@@ -124,9 +143,7 @@ export default function Inspection() {
               <XCircle size={20} className="text-accent-red" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-white">
-                {completedTires.filter((t) => t.inspectionRecord?.result === 'FAIL').length}
-              </p>
+              <p className="text-2xl font-bold text-white">{failCount}</p>
               <p className="text-xs text-industrial-400">检测不合格</p>
             </div>
           </div>
@@ -144,31 +161,47 @@ export default function Inspection() {
         </div>
       </div>
 
-      {/* Main Content */}
       <div className="bg-industrial-700 rounded-lg border border-industrial-600">
-        {/* Tabs & Search */}
         <div className="p-4 border-b border-industrial-600">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex gap-1 bg-industrial-600 p-1 rounded w-fit">
               <button
                 onClick={() => setActiveTab('pending')}
-                className={`px-4 py-1.5 text-sm font-medium rounded transition-colors ${
+                className={`px-4 py-1.5 text-sm font-medium rounded transition-colors flex items-center gap-2 ${
                   activeTab === 'pending'
                     ? 'bg-accent-orange text-white'
                     : 'text-industrial-300 hover:text-white'
                 }`}
               >
                 待检测
+                <span
+                  className={`px-1.5 py-0.5 text-xs rounded ${
+                    activeTab === 'pending'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-industrial-500 text-industrial-300'
+                  }`}
+                >
+                  {pendingCount}
+                </span>
               </button>
               <button
                 onClick={() => setActiveTab('completed')}
-                className={`px-4 py-1.5 text-sm font-medium rounded transition-colors ${
+                className={`px-4 py-1.5 text-sm font-medium rounded transition-colors flex items-center gap-2 ${
                   activeTab === 'completed'
                     ? 'bg-accent-orange text-white'
                     : 'text-industrial-300 hover:text-white'
                 }`}
               >
                 已检测
+                <span
+                  className={`px-1.5 py-0.5 text-xs rounded ${
+                    activeTab === 'completed'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-industrial-500 text-industrial-300'
+                  }`}
+                >
+                  {completedTires.length}
+                </span>
               </button>
             </div>
             <div className="relative w-full sm:w-64">
@@ -187,7 +220,6 @@ export default function Inspection() {
           </div>
         </div>
 
-        {/* Table */}
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-industrial-600/50">
@@ -257,7 +289,7 @@ export default function Inspection() {
                       {tire.inspectionRecord ? (
                         <>
                           <Eye size={14} />
-                          查看
+                          查看/重检
                         </>
                       ) : (
                         <>
@@ -283,7 +315,6 @@ export default function Inspection() {
         )}
       </div>
 
-      {/* Inspection Form Modal */}
       {showInspectForm && selectedTire && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
@@ -306,7 +337,6 @@ export default function Inspection() {
               </button>
             </div>
 
-            {/* X-Ray Visual Placeholder */}
             <div className="p-4 border-b border-industrial-600">
               <div className="bg-industrial-900 rounded-lg p-6 flex items-center justify-center">
                 <div className="text-center">
@@ -426,7 +456,6 @@ export default function Inspection() {
                 />
               </div>
 
-              {/* Process Progress */}
               <div className="pt-2">
                 <h4 className="text-sm font-medium text-industrial-300 mb-3">
                   生产进度

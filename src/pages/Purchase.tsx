@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTireStore } from '../store/tireStore';
 import { StatusBadge } from '../components/StatusBadge';
 import { ProcessStepper } from '../components/ProcessStepper';
@@ -17,6 +18,7 @@ import {
 import type { Tire, PurchaseRecord } from '../types';
 
 export default function Purchase() {
+  const navigate = useNavigate();
   const { tires, addTire } = useTireStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -563,6 +565,7 @@ export default function Purchase() {
                   <button
                     onClick={() => {
                       setSelectedTire(null);
+                      navigate(`/inspection?tireId=${selectedTire?.id}`);
                     }}
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-accent-orange hover:bg-accent-orange-hover text-white font-medium rounded transition-colors"
                   >

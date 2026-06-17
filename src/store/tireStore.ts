@@ -14,6 +14,28 @@ import type {
   DashboardStats,
 } from '../types';
 
+const STORAGE_KEY = 'tire-retreading-data';
+
+function loadTiresFromStorage(): Tire[] {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      return JSON.parse(saved);
+    }
+  } catch (e) {
+    console.error('Failed to load tires from localStorage', e);
+  }
+  return mockTires;
+}
+
+function saveTiresToStorage(tires: Tire[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(tires));
+  } catch (e) {
+    console.error('Failed to save tires to localStorage', e);
+  }
+}
+
 interface TireState {
   tires: Tire[];
   selectedTire: Tire | null;
@@ -30,10 +52,11 @@ interface TireState {
   getDashboardStats: () => DashboardStats;
   scrapTire: (tireId: string) => void;
   warehouseTire: (tireId: string, location: string) => void;
+  resetData: () => void;
 }
 
 export const useTireStore = create<TireState>((set, get) => ({
-  tires: mockTires,
+  tires: loadTiresFromStorage(),
   selectedTire: null,
 
   setSelectedTire: (tire) => set({ selectedTire: tire }),
@@ -50,82 +73,102 @@ export const useTireStore = create<TireState>((set, get) => ({
           tireId: newId,
         },
       };
-      return { tires: [...state.tires, newTire] };
+      const newTires = [...state.tires, newTire];
+      saveTiresToStorage(newTires);
+      return { tires: newTires };
     }),
 
   updateInspection: (tireId, record) =>
-    set((state) => ({
-      tires: state.tires.map((tire) =>
+    set((state) => {
+      const newTires = state.tires.map((tire) =>
         tire.id === tireId
           ? {
               ...tire,
               inspectionRecord: { ...record, id: `i-${tireId}`, tireId },
               status: record.result === 'PASS' ? 'INSPECTED' : 'INSPECTION_FAILED',
-              currentStage: record.result === 'PASS' ? 'inspection' : 'inspection',
+              currentStage: record.result === 'PASS' ? 'grinding' : 'inspection',
             }
           : tire
-      ),
-    })),
+      );
+      saveTiresToStorage(newTires);
+      return { tires: newTires };
+    }),
 
   updateGrinding: (tireId, record) =>
-    set((state) => ({
-      tires: state.tires.map((tire) =>
+    set((state) => {
+      const newTires = state.tires.map((tire) =>
         tire.id === tireId
           ? {
               ...tire,
               grindingRecord: { ...record, id: `g-${tireId}`, tireId },
               status: 'GROUND',
-              currentStage: 'grinding',
+              currentStage: 'repair',
             }
           : tire
-      ),
-    })),
+      );
+      saveTiresToStorage(newTires);
+      return { tires: newTires };
+    }),
 
   updateRepair: (tireId, record) =>
-    set((state) => ({
-      tires: state.tires.map((tire) =>
+    set((state) => {
+      const newTires = state.tires.map((tire) =>
         tire.id === tireId
           ? {
               ...tire,
               repairRecord: { ...record, id: `r-${tireId}`, tireId },
               status: record.qualityResult === 'PASS' ? 'REPAIRED' : 'REPAIRING',
-              currentStage: 'repair',
+              currentStage: record.qualityResult === 'PASS' ? 'tread' : 'repair',
             }
           : tire
-      ),
-    })),
+      );
+      saveTiresToStorage(newTires);
+      return { tires: newTires };
+    }),
 
   updateTread: (tireId, record) =>
-    set((state) => ({
-      tires: state.tires.map((tire) =>
+    set((state) => {
+      const newTires = state.tires.map((tire) =>
         tire.id === tireId
           ? {
               ...tire,
               treadRecord: { ...record, id: `t-${tireId}`, tireId },
               status: 'TREAD_APPLIED',
-              currentStage: 'tread',
+              currentStage: 'vulcanization',
             }
           : tire
-      ),
-    })),
+      );
+      saveTiresToStorage(newTires);
+      return { tires: newTires };
+    }),
 
   updateVulcanization: (tireId, record) =>
-    set((state) => ({
-      tires: state.tires.map((tire) =>
+    set((state) => {
+      const newTires = state.tires.map((tire) =>
         tire.id === tireId
           ? {
               ...tire,
               vulcanizationRecord: { ...record, id: `v-${tireId}`, tireId },
-              status: record.endTime ? (record.result === 'PASS' ? 'VULCANIZED' : 'SCRAPPED') : 'VULCANIZING',
-              currentStage: 'vulcanization',
+              status: record.endTime
+                ? record.result === 'PASS'
+                  ? 'VULCANIZED'
+                  : 'SCRAPPED'
+                : 'VULCANIZING',
+              currentStage: record.endTime
+                ? record.result === 'PASS'
+                  ? 'final-inspection'
+                  : 'vulcanization'
+                : 'vulcanization',
             }
           : tire
-      ),
-    })),
+      );
+      saveTiresToStorage(newTires);
+      return { tires: newTires };
+    }),
 
   updateFinalInspection: (tireId, record) =>
-    set((state) => ({
-      tires: state.tires.map((tire) =>
+    set((state) => {
+      const newTires = state.tires.map((tire) =>
         tire.id === tireId
           ? {
               ...tire,
@@ -134,19 +177,21 @@ export const useTireStore = create<TireState>((set, get) => ({
               currentStage: 'final-inspection',
             }
           : tire
-      ),
-    })),
+      );
+      saveTiresToStorage(newTires);
+      return { tires: newTires };
+    }),
 
   getTiresByStage: (stage) => {
     const state = get();
     const stageMap: Record<ProcessStage, TireStatus[]> = {
       purchase: ['PURCHASED'],
-      inspection: ['INSPECTED', 'INSPECTION_FAILED'],
-      grinding: ['GRINDING', 'GROUND'],
-      repair: ['REPAIRING', 'REPAIRED'],
-      tread: ['TREAD_APPLIED'],
-      vulcanization: ['VULCANIZING', 'VULCANIZED'],
-      'final-inspection': ['FINAL_INSPECTED', 'WAREHOUSED'],
+      inspection: ['PURCHASED', 'INSPECTION_FAILED'],
+      grinding: ['INSPECTED', 'GRINDING'],
+      repair: ['GROUND', 'REPAIRING'],
+      tread: ['REPAIRED'],
+      vulcanization: ['TREAD_APPLIED', 'VULCANIZING'],
+      'final-inspection': ['VULCANIZED', 'FINAL_INSPECTED'],
     };
     return state.tires.filter((tire) => stageMap[stage].includes(tire.status));
   },
@@ -158,10 +203,8 @@ export const useTireStore = create<TireState>((set, get) => ({
   getDashboardStats: () => {
     const tires = get().tires;
     const today = new Date().toISOString().split('T')[0];
-    
-    const todayPurchased = tires.filter(
-      (t) => t.purchaseDate === today
-    ).length;
+
+    const todayPurchased = tires.filter((t) => t.purchaseDate === today).length;
 
     const inProduction = tires.filter(
       (t) =>
@@ -172,7 +215,9 @@ export const useTireStore = create<TireState>((set, get) => ({
     ).length;
 
     const todayFinished = tires.filter(
-      (t) => t.finalInspection?.inspectDate === today && t.finalInspection?.finalResult === 'PASS'
+      (t) =>
+        t.finalInspection?.inspectDate === today &&
+        t.finalInspection?.finalResult === 'PASS'
     ).length;
 
     const totalInspected = tires.filter((t) => t.inspectionRecord).length;
@@ -192,15 +237,17 @@ export const useTireStore = create<TireState>((set, get) => ({
   },
 
   scrapTire: (tireId) =>
-    set((state) => ({
-      tires: state.tires.map((tire) =>
+    set((state) => {
+      const newTires = state.tires.map((tire) =>
         tire.id === tireId ? { ...tire, status: 'SCRAPPED' as TireStatus } : tire
-      ),
-    })),
+      );
+      saveTiresToStorage(newTires);
+      return { tires: newTires };
+    }),
 
   warehouseTire: (tireId, location) =>
-    set((state) => ({
-      tires: state.tires.map((tire) =>
+    set((state) => {
+      const newTires = state.tires.map((tire) =>
         tire.id === tireId
           ? {
               ...tire,
@@ -214,6 +261,13 @@ export const useTireStore = create<TireState>((set, get) => ({
                 : undefined,
             }
           : tire
-      ),
-    })),
+      );
+      saveTiresToStorage(newTires);
+      return { tires: newTires };
+    }),
+
+  resetData: () => {
+    saveTiresToStorage(mockTires);
+    set({ tires: mockTires });
+  },
 }));
